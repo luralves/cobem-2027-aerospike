@@ -1,0 +1,46 @@
+Caso: reference
+Parâmetros físicos: /home/user/Documentos/UFMG/02-Pesquisa/Artigos/2027-Aerospike/code/characteristics/cases/reference.toml
+Geometria: /home/user/Documentos/UFMG/02-Pesquisa/Artigos/2027-Aerospike/code/characteristics/results/reference/boundary
+Parâmetros do duto: /home/user/Documentos/UFMG/02-Pesquisa/Artigos/2027-Aerospike/code/geometry/2-mesh.py
+Modelo: quase unidimensional, isentrópico, gás perfeito, ramo supersônico.
+Áreas e vazão referentes à revolução completa (360 graus).
+Para um setor, multiplicar áreas e vazão por angulo_do_setor / 360.
+O Mach local no lábio deve ser verificado na solução CFD.
+
+p0 [Pa]: 500000
+T0 [K]: 2500
+gamma: 1.4
+R [J/(kg K)]: 287
+theta [rad]: -0.646461164242
+Comprimento do spike [m]: 1.13692828671
+Comprimento do duto [m]: 0.170539243006
+Inlet interno (x, r) [m]: (-0.187623024184, 0.501000568239)
+Inlet externo (x, r) [m]: (-0.120026212337, 0.59057602767)
+Seção do lábio interna (x, r) [m]: (-0.0675968118464, 0.410424540569)
+Lábio (x, r) [m]: (0, 0.5)
+Área inlet [m2]: 0.3848311997
+Área lábio [m2]: 0.320966727847
+Área inlet / área lábio: 1.19897536508
+Vazão mássica [kg/s]: 128.709612226
+
+INLET
+Mach: 1.54580353562
+T [K]: 1691.58745542
+p [Pa]: 127412.06936
+rho [kg/m3]: 0.262442530606
+a [m/s]: 824.426976504
+|U| [m/s]: 1274.40213514
+
+LÁBIO (ALVO)
+Mach: 1.1
+T [K]: 2012.88244767
+p [Pa]: 234177.097524
+rho [kg/m3]: 0.405363003658
+a [m/s]: 899.319836027
+|U| [m/s]: 989.25181963
+
+VELOCIDADE NO INLET
+u axial [m/s]: 1017.25386435
+v radial [m/s]: -767.655767603
+Velocidade normal externa no inlet [m/s]: -1274.40213514
+A velocidade normal negativa impõe entrada no domínio computacional.

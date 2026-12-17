@@ -1,0 +1,28 @@
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      changeDictionaryDict;
+}
+
+boundary
+{
+    "wedge_(front|back)"
+    {
+        type            wedge;
+        physicalType    wedge;
+        inGroups        1(wedge);
+    }
+    "(spike|duct_bottom|duct_top|duct_wall_thickness|outer_lip|ambient_extension)"
+    {
+        type            wall;
+        physicalType    wall;
+        inGroups        1(wall);
+    }
+    "(inlet|ambient_inlet|ambient_top|ambient_outlet)"
+    {
+        type            patch;
+        physicalType    patch;
+    }
+}

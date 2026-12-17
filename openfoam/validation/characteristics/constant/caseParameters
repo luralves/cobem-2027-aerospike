@@ -1,0 +1,30 @@
+// Shared SI parameters for characteristics/cases/reference.toml.
+// pReservoir and TReservoir are stagnation conditions. The inlet values below
+// are the static conditions calculated by openfoam/inlet.py for the actual
+// inlet-to-lip area change. They produce M=1.1 immediately before the lip.
+pReservoir      500000;
+TReservoir      2500;
+pAmbient        30000;
+// Static temperature obtained from the isentropic expansion to pAmbient.
+TAmbient        1119.0264861307464;
+UAmbient        (0 0 0);
+
+// Numerical values are used here because ParaView's OpenFOAM reader does not
+// support the #calc directive in included dictionaries.
+molWeight       28.970253024924183;
+Cv              717.5;
+Rgas            287.0;
+Cp              1004.5;
+gamma           1.4;
+As              1.458e-6;
+Ts              110.4;
+
+MachInlet       1.54580353562;
+TInlet          1691.58745542;
+pInlet          127412.06936;
+UInlet          1274.40213514;
+normalUInlet    -1274.40213514;
+
+solidPatches    (spike duct_bottom duct_top duct_wall_thickness outer_lip ambient_extension);
+// Metadata for interpreting sector integrals; must match the actual mesh.
+wedgeAngleDeg   5;

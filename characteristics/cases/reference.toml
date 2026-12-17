@@ -1,0 +1,18 @@
+# Dados físicos, geométricos e de discretização do caso.
+
+[flow]
+gamma = 1.4                         # Razão de calores específicos cp/cv
+R = 287.0                           # Constante específica do gás [J/(kg K)]
+p0 = 500000.0                       # Pressão de estagnação [Pa]
+T0 = 2500.0                         # Temperatura de estagnação [K]
+pa = 30000.0                        # Pressão ambiente [Pa]
+
+[geometry]
+radius_lip = 0.5                    # Raio do lábio superior [m]
+mach_init = 1.1                     # Mach antes da expansão no lábio
+
+[discretization]
+N_char = 10                         # Número de características emitidas pelo lábio
+N_points = 100                      # Número de pontos por característica
+theta_min_fraction = 0.01           # Menor fração de delta_theta_max
+theta_max_fraction = 0.90           # Maior fração de delta_theta_max

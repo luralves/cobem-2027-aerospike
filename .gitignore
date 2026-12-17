@@ -1,0 +1,27 @@
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Configurações locais e credenciais
+.codex/
+.agents/
+.aws/
+.vscode/
+.idea/
+.env
+.env.*
+
+# Cache e arquivos temporários do Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Arquivos temporários do sistema operacional
+.DS_Store
+Thumbs.db
+

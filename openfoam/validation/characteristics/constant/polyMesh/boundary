@@ -1,0 +1,128 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  13
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     0.0;
+    format      ascii;
+    class       polyBoundaryMesh;
+    location    "constant/polyMesh";
+    object      boundary;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+
+12
+(
+    wedge_front
+    {
+        type            wedge;
+        physicalType    wedge;
+        nFaces          6806;
+        startFace       10390;
+        inGroups        1 ( wedge );
+    }
+
+    wedge_back
+    {
+        type            wedge;
+        physicalType    wedge;
+        nFaces          6806;
+        startFace       17196;
+        inGroups        1 ( wedge );
+    }
+
+    spike
+    {
+        type            wall;
+        physicalType    wall;
+        nFaces          63;
+        startFace       24002;
+        inGroups        1 ( wall );
+    }
+
+    ambient_outlet
+    {
+        type            patch;
+        physicalType    patch;
+        nFaces          16;
+        startFace       24065;
+    }
+
+    duct_bottom
+    {
+        type            wall;
+        physicalType    wall;
+        nFaces          10;
+        startFace       24081;
+        inGroups        1 ( wall );
+    }
+
+    inlet
+    {
+        type            patch;
+        physicalType    patch;
+        nFaces          16;
+        startFace       24091;
+    }
+
+    duct_top
+    {
+        type            wall;
+        physicalType    wall;
+        nFaces          22;
+        startFace       24107;
+        inGroups        1 ( wall );
+    }
+
+    duct_wall_thickness
+    {
+        type            wall;
+        physicalType    wall;
+        nFaces          3;
+        startFace       24129;
+        inGroups        1 ( wall );
+    }
+
+    outer_lip
+    {
+        type            wall;
+        physicalType    wall;
+        nFaces          29;
+        startFace       24132;
+        inGroups        1 ( wall );
+    }
+
+    ambient_extension
+    {
+        type            wall;
+        physicalType    wall;
+        nFaces          3;
+        startFace       24161;
+        inGroups        1 ( wall );
+    }
+
+    ambient_inlet
+    {
+        type            patch;
+        physicalType    patch;
+        nFaces          41;
+        startFace       24164;
+    }
+
+    ambient_top
+    {
+        type            patch;
+        physicalType    patch;
+        nFaces          21;
+        startFace       24205;
+    }
+
+)
+
+
+// ************************************************************************* //

@@ -1,0 +1,11 @@
+case = reference
+mass_flow = 1.222000873639e+02 kg/s
+mass_flow_error_min = -8.917645862860e-05 %
+mass_flow_error_max = 1.099098433821e-04 %
+thrust = 2.035420570796e+05 N
+theta_init = -6.529910749919e-01 rad
+theta_min_fraction = 1.000000000000e-02
+theta_max_fraction = 9.000000000000e-01
+spike_length = 1.136928286705e+00 m
+mach_exit = 2.484033759119e+00
+number_of_characteristics = 10

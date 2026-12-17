@@ -1,0 +1,10 @@
+# Dependências do projeto COBEM 2027 — Aerospike.
+# Python >= 3.11 é necessário por causa do módulo tomllib da biblioteca padrão.
+
+numpy>=1.26
+pandas>=2.0
+scipy>=1.11
+matplotlib>=3.8
+
+# Pacote utilizado para a geração das malhas do spike.
+meshlab @ git+https://github.com/LABOSS-UFMG/meshlab.git@dev
