@@ -63,6 +63,50 @@ def project_to_section(
     return point + (axial_position - np.dot(point, direction)) * direction
 
 
+def theta_init_from_case(case: dict) -> float:
+    """Calcula a inclinação do escoamento antes da expansão no lábio."""
+    gamma = float(case["flow"]["gamma"])
+    p_total = float(case["flow"]["p0"])
+    p_ambient = float(case["flow"]["pa"])
+    mach_init = float(case["geometry"]["mach_init"])
+    mach_exit = np.sqrt(
+        2.0 * ((p_total / p_ambient) ** ((gamma - 1.0) / gamma) - 1.0)
+        / (gamma - 1.0)
+    )
+
+    def prandtl_meyer(mach: float) -> float:
+        a = np.sqrt(mach**2 - 1.0)
+        b = np.sqrt((gamma + 1.0) / (gamma - 1.0))
+        return float(b * np.arctan(a / b) - np.arctan(a))
+
+    return -(
+        prandtl_meyer(mach_exit) - prandtl_meyer(mach_init)
+    )
+
+
+def intersect_lines(
+        point_a: np.ndarray,
+        direction_a: np.ndarray,
+        point_b: np.ndarray,
+        direction_b: np.ndarray,
+    ) -> np.ndarray:
+    """Calcula a interseção de duas retas no plano meridional."""
+    matrix = np.column_stack((direction_a, -direction_b))
+    if abs(np.linalg.det(matrix)) < 1.0e-12:
+        raise ValueError("As paredes do duto são paralelas e não se intersectam.")
+    parameter = np.linalg.solve(matrix, point_b - point_a)
+    return point_a + parameter[0] * direction_a
+
+
+def upstream_spike_tangent(points: np.ndarray) -> np.ndarray:
+    """Retorna a tangente do spike apontando para montante."""
+    tangent_to_tip = points[1] - points[0]
+    norm = np.linalg.norm(tangent_to_tip)
+    if norm <= 0.0:
+        raise ValueError("Não foi possível calcular a tangente inicial do spike.")
+    return -tangent_to_tip / norm
+
+
 def revolution_area(inner: np.ndarray, outer: np.ndarray) -> float:
     """Área da superfície cônica anular, para uma revolução completa."""
     if not 0.0 <= inner[1] < outer[1]:
@@ -146,27 +190,39 @@ lip = np.array([lip_x, float(case["geometry"]["radius_lip"])])
 if not np.isclose(float(boundary.iloc[0]["r"]), lip[1]):
     raise ValueError("Raio do lábio inconsistente: regere os resultados do caso.")
 
-# Usa a mesma inclinação que 2-mesh.py, obtida do primeiro ponto de inlet.csv.
-# Esse ângulo é geométrico; o Mach alvo é mach_init do TOML, antes da expansão.
-theta = float(boundary.iloc[0]["theta"])
+# A parede superior usa theta_init, isto é, o ângulo antes da expansão no
+# lábio, calculado a partir de mach_init e da pressão ambiente.
+theta = theta_init_from_case(case)
 if not np.isfinite(theta) or np.cos(theta) <= 0.0:
     raise ValueError("Inclinação do duto inválida.")
-direction = np.array([np.cos(theta), np.sin(theta)])
+top_direction = np.array([np.cos(theta), np.sin(theta)])
+top_normal = np.array([-np.sin(theta), np.cos(theta)])
+bottom_direction = upstream_spike_tangent(points)
 spike_length = float(tip[0] - lip_x)
 duct_length = duct_fraction * spike_length
 if spike_length <= 0.0 or duct_length <= 0.0:
     raise ValueError("Os comprimentos do spike e do duto devem ser positivos.")
 
-# 2. Seções normais ao duto no inlet e no lábio.
-inlet_position = 0.5 * (start @ direction + lip @ direction) - duct_length
-lip_position = float(lip @ direction)
-inner_inlet = project_to_section(start, direction, inlet_position)
-outer_inlet = project_to_section(lip, direction, inlet_position)
-inner_lip = project_to_section(start, direction, lip_position)
-if inlet_position >= min(start @ direction, lip_position):
-    raise ValueError("O inlet deve ficar a montante das duas extremidades do duto.")
-if lip_position > start @ direction + 1.0e-12:
-    raise ValueError("A seção do lábio intersecta o spike curvo, não o duto reto.")
+# 2. Construção das seções usando a nova geometria do duto.
+# O inlet é perpendicular à parede superior. A parede inferior é a tangente
+# local do spike, portanto as duas paredes não precisam ser paralelas.
+outer_inlet = lip - duct_length * top_direction
+inner_inlet = intersect_lines(
+    start,
+    bottom_direction,
+    outer_inlet,
+    -top_normal,
+)
+inner_lip = intersect_lines(
+    start,
+    bottom_direction,
+    lip,
+    -top_normal,
+)
+if np.dot(inner_inlet - start, bottom_direction) <= 0.0:
+    raise ValueError("A parede inferior não se estendeu para montante.")
+if np.dot(inner_inlet - outer_inlet, -top_normal) <= 0.0:
+    raise ValueError("A seção do inlet ficou fora do duto.")
 
 # 3. Áreas de revolução e solução supersônica da relação área–Mach.
 area_inlet = revolution_area(inner_inlet, outer_inlet)
@@ -216,8 +272,8 @@ speed = state_inlet["|U| [m/s]"]
 lines.extend([
     "",
     "VELOCIDADE NO INLET",
-    f"u axial [m/s]: {speed * direction[0]:.12g}",
-    f"v radial [m/s]: {speed * direction[1]:.12g}",
+    f"u axial [m/s]: {speed * top_direction[0]:.12g}",
+    f"v radial [m/s]: {speed * top_direction[1]:.12g}",
     f"Velocidade normal externa no inlet [m/s]: {-speed:.12g}",
     "A velocidade normal negativa impõe entrada no domínio computacional.",
 ])

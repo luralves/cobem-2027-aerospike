@@ -2,6 +2,7 @@
 # Pacotes importados
 # =============================================================================
 
+import ast
 from pathlib import Path
 import re
 import shutil
@@ -27,6 +28,7 @@ RESULTS_FOLDER: Path = ROOT_FOLDER / "results" / CASE_NAME
 CHARACTERISTICS_FOLDER: Path = RESULTS_FOLDER / "characteristics"
 BOUNDARY_FOLDER: Path = RESULTS_FOLDER / "boundary"
 FIGURES_FOLDER: Path = RESULTS_FOLDER / "figures"
+MESH_SCRIPT: Path = ROOT_FOLDER.parent / "geometry" / "2-mesh.py"
 
 # Remove figuras antigas para evitar resultados obsoletos no caso atual.
 if FIGURES_FOLDER.exists():
@@ -115,52 +117,136 @@ def add_flow_properties(
     return output
 
 
+def read_mesh_parameter(file: Path, name: str) -> float:
+    """Lê uma constante numérica do script de geração da malha."""
+    tree = ast.parse(file.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign):
+            targets, value = [node.target], node.value
+        elif isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        else:
+            continue
+        if any(isinstance(target, ast.Name) and target.id == name for target in targets):
+            return float(ast.literal_eval(value))
+    raise ValueError(f"Parâmetro {name} não encontrado em {file}.")
+
+
+def theta_init_from_case(case: dict) -> float:
+    """Calcula a inclinação do escoamento antes da expansão no lábio."""
+    gamma = float(case["flow"]["gamma"])
+    p_total = float(case["flow"]["p0"])
+    p_ambient = float(case["flow"]["pa"])
+    mach_init = float(case["geometry"]["mach_init"])
+    mach_exit = np.sqrt(
+        2.0 * ((p_total / p_ambient) ** ((gamma - 1.0) / gamma) - 1.0)
+        / (gamma - 1.0)
+    )
+
+    def prandtl_meyer(mach: float) -> float:
+        a = np.sqrt(mach**2 - 1.0)
+        b = np.sqrt((gamma + 1.0) / (gamma - 1.0))
+        return float(b * np.arctan(a / b) - np.arctan(a))
+
+    return -(
+        prandtl_meyer(mach_exit) - prandtl_meyer(mach_init)
+    )
+
+
+def intersect_lines(
+        point_a: np.ndarray,
+        direction_a: np.ndarray,
+        point_b: np.ndarray,
+        direction_b: np.ndarray,
+    ) -> np.ndarray:
+    """Calcula a interseção de duas retas no plano meridional."""
+    matrix = np.column_stack((direction_a, -direction_b))
+    if abs(np.linalg.det(matrix)) < 1.0e-12:
+        raise ValueError("As paredes do duto são paralelas e não se intersectam.")
+    parameter = np.linalg.solve(matrix, point_b - point_a)
+    return point_a + parameter[0] * direction_a
+
+
 def plot_surface_with_extended_inlet(
         surface: pd.DataFrame,
         inlet: pd.DataFrame,
         radius_lip: float,
+        case: dict,
     ) -> plt.Figure:
-    """Plota a superfície e a extensão geométrica do inlet."""
+    """Plota a superfície e o duto com a geometria atualizada."""
     figure, axis = plt.subplots(figsize=(9, 4), constrained_layout=True)
     axis.plot(surface.x, surface.r, color="black", lw=2.0, label="Superfície")
 
-    inlet_edges = np.array([
-        [0.0, radius_lip],
-        [surface.x.iloc[0], surface.r.iloc[0]],
+    spike_start = surface[["x", "r"]].iloc[0].to_numpy(dtype=float)
+    spike_tip = surface[["x", "r"]].iloc[-1].to_numpy(dtype=float)
+    spike_lip_x = read_mesh_parameter(MESH_SCRIPT, "SPIKE_LIP_X")
+    lip = np.array([spike_lip_x, radius_lip])
+    theta_init = theta_init_from_case(case)
+    top_direction = np.array([np.cos(theta_init), np.sin(theta_init)])
+    top_normal = np.array([-np.sin(theta_init), np.cos(theta_init)])
+    spike_tangent = surface[["x", "r"]].iloc[1].to_numpy(dtype=float) - spike_start
+    bottom_direction = -spike_tangent / np.linalg.norm(spike_tangent)
+
+    spike_length = float(spike_tip[0] - spike_lip_x)
+    duct_length = read_mesh_parameter(MESH_SCRIPT, "DUCT_LENGTH_MULTIPLE") * spike_length
+    wall_thickness = read_mesh_parameter(
+        MESH_SCRIPT,
+        "DUCT_WALL_THICKNESS_MULTIPLE",
+    ) * spike_length
+    ambient_distance = read_mesh_parameter(
+        MESH_SCRIPT,
+        "AMBIENT_INLET_DISTANCE_MULTIPLE",
+    ) * spike_length
+
+    outer_inlet = lip - duct_length * top_direction
+    inner_inlet = intersect_lines(
+        spike_start,
+        bottom_direction,
+        outer_inlet,
+        -top_normal,
+    )
+    outer_lip = lip + wall_thickness * top_normal
+    outer_wall_end = outer_lip - (duct_length + ambient_distance) * top_direction
+    ambient_inlet_start = np.array([
+        outer_wall_end[0] - ambient_distance,
+        outer_wall_end[1],
     ])
-    direction_angle = float(inlet.theta.iloc[0])
-    direction = np.array([
-        np.cos(direction_angle),
-        np.sin(direction_angle),
-    ])
-    inlet_length = np.linalg.norm(inlet_edges[1] - inlet_edges[0])
-    middle = inlet_edges.mean(axis=0)
-    distances = inlet_length + (inlet_edges - middle) @ direction
-    extended_edges = inlet_edges - distances[:, None] * direction
-    
-    for start, end in zip(inlet_edges, extended_edges):
-        axis.plot(
-            [start[0], end[0]],
-            [start[1], end[1]],
-            color="#94a3b8",
-            lw=1.2,
-        )
+
     axis.plot(
-        extended_edges[:, 0],
-        extended_edges[:, 1],
+        [spike_start[0], inner_inlet[0]],
+        [spike_start[1], inner_inlet[1]],
+        color="#dc2626",
+        lw=1.5,
+        label="duct_bottom — tangente ao spike",
+    )
+    axis.plot(
+        [outer_inlet[0], lip[0]],
+        [outer_inlet[1], lip[1]],
+        color="#2563eb",
+        lw=1.5,
+        label=r"duct_top — $\theta_{init}$",
+    )
+    axis.plot(
+        [inner_inlet[0], outer_inlet[0]],
+        [inner_inlet[1], outer_inlet[1]],
+        color="#7c3aed",
+        lw=1.5,
+        label="inlet perpendicular",
+    )
+    axis.plot(
+        [lip[0], outer_lip[0], outer_wall_end[0], ambient_inlet_start[0]],
+        [lip[1], outer_lip[1], outer_wall_end[1], ambient_inlet_start[1]],
         color="#475569",
         lw=1.5,
-        label="Extensão da saída",
+        label="parede externa",
     )
-    arrow_start = extended_edges.mean(axis=0) + 0.2 * inlet_length * direction
-    arrow_end = arrow_start + 0.5 * inlet_length * direction
-    axis.annotate(
-        "",
-        xy=arrow_end,
-        xytext=arrow_start,
-        arrowprops={"arrowstyle": "->", "color": "#475569", "lw": 1.5},
+    axis.scatter(
+        [lip[0]],
+        [radius_lip],
+        marker="s",
+        color="#1d4ed8",
+        label="Lábio",
     )
-    axis.scatter([0.0], [radius_lip], marker="s", color="#1d4ed8", label="Lábio")
     axis.set(
         xlabel="$x$ [m]",
         ylabel="$r$ [m]",
@@ -476,7 +562,7 @@ plt.rcParams.update({
 })
 
 save_figure(
-    plot_surface_with_extended_inlet(surface, inlet, radius_lip),
+    plot_surface_with_extended_inlet(surface, inlet, radius_lip, case),
     FIGURES_FOLDER / "geometry",
     "geometry",
 )

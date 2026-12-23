@@ -4,6 +4,7 @@
 
 from pathlib import Path
 import shutil
+import tomllib
 
 import numpy as np
 import pandas as pd
@@ -34,6 +35,7 @@ INLET_FILE: Path = (
     / "boundary"
     / "inlet.csv"
 )
+CASE_FILE: Path = PROJECT_FOLDER / "characteristics" / "cases" / "reference.toml"
 
 # Nesta etapa, a malha é gerada somente para o spike completo.
 GEOMETRIES: list[str] = [
@@ -100,16 +102,59 @@ def read_spike_points(
 
 
 def read_inlet_reference(
-        file: Path,
+        inlet_file: Path,
+        case_file: Path,
     ) -> tuple[float, float]:
-    """Lê o raio do lábio e o ângulo que orienta as paredes do duto."""
-    if not file.exists():
-        raise FileNotFoundError(f"Dados do inlet não encontrados: {file}")
+    """Lê o raio do lábio e calcula theta_init para a parede superior."""
+    if not inlet_file.exists():
+        raise FileNotFoundError(f"Dados do inlet não encontrados: {inlet_file}")
 
-    inlet = pd.read_csv(file)
-    if inlet.empty or not {"r", "theta"}.issubset(inlet.columns):
-        raise ValueError("O arquivo inlet.csv deve conter as colunas r e theta.")
-    return float(inlet.iloc[0]["r"]), float(inlet.iloc[0]["theta"])
+    inlet = pd.read_csv(inlet_file)
+    if inlet.empty or "r" not in inlet.columns:
+        raise ValueError("O arquivo inlet.csv deve conter a coluna r.")
+    with case_file.open("rb") as stream:
+        case = tomllib.load(stream)
+    gamma = float(case["flow"]["gamma"])
+    p_total = float(case["flow"]["p0"])
+    p_ambient = float(case["flow"]["pa"])
+    mach_init = float(case["geometry"]["mach_init"])
+    mach_exit = np.sqrt(
+        2.0 * ((p_total / p_ambient) ** ((gamma - 1.0) / gamma) - 1.0)
+        / (gamma - 1.0)
+    )
+
+    def prandtl_meyer(mach: float) -> float:
+        a = np.sqrt(mach**2 - 1.0)
+        b = np.sqrt((gamma + 1.0) / (gamma - 1.0))
+        return float(b * np.arctan(a / b) - np.arctan(a))
+
+    theta_init = -(
+        prandtl_meyer(mach_exit) - prandtl_meyer(mach_init)
+    )
+    return float(inlet.iloc[0]["r"]), theta_init
+
+
+def intersect_lines(
+        point_a: np.ndarray,
+        direction_a: np.ndarray,
+        point_b: np.ndarray,
+        direction_b: np.ndarray,
+    ) -> np.ndarray:
+    """Calcula a interseção de duas retas no plano meridional."""
+    matrix = np.column_stack((direction_a, -direction_b))
+    if abs(np.linalg.det(matrix)) < 1.0e-12:
+        raise ValueError("As paredes do duto são paralelas e não se intersectam.")
+    parameter = np.linalg.solve(matrix, point_b - point_a)
+    return point_a + parameter[0] * direction_a
+
+
+def upstream_spike_tangent(spike_points: np.ndarray) -> np.ndarray:
+    """Retorna a direção da tangente do spike apontando para montante."""
+    tangent_to_tip = spike_points[1] - spike_points[0]
+    norm = np.linalg.norm(tangent_to_tip)
+    if norm <= 0.0:
+        raise ValueError("Não foi possível calcular a tangente inicial do spike.")
+    return -tangent_to_tip / norm
 
 
 def discretize_segment(
@@ -238,6 +283,7 @@ def discretize_polyline_preserving_corners(
 
 def create_contour(
         spike_points: np.ndarray,
+        reference_spike_length: float,
         radius_lip: float,
         duct_angle: float,
         domain_length_multiple: float,
@@ -254,15 +300,18 @@ def create_contour(
     """Cria o contorno com duto inclinado e entrada ambiente horizontal."""
     spike_tip = spike_points[-1]
     spike_start = spike_points[0]
-    spike_length = float(spike_tip[0] - spike_lip_x)
-    domain_length = spike_lip_x + domain_length_multiple * spike_length
-    domain_height = domain_height_multiple * spike_length
-    duct_length = duct_length_multiple * spike_length
-    ambient_inlet_distance = ambient_inlet_distance_multiple * spike_length
-    duct_wall_thickness = duct_wall_thickness_multiple * spike_length
+    if reference_spike_length <= 0.0:
+        raise ValueError("O comprimento de referência do spike deve ser positivo.")
+    domain_length = spike_lip_x + domain_length_multiple * reference_spike_length
+    domain_height = domain_height_multiple * reference_spike_length
+    duct_length = duct_length_multiple * reference_spike_length
+    ambient_inlet_distance = (
+        ambient_inlet_distance_multiple * reference_spike_length
+    )
+    duct_wall_thickness = (
+        duct_wall_thickness_multiple * reference_spike_length
+    )
 
-    if spike_length <= 0.0:
-        raise ValueError("O comprimento do spike completo deve ser positivo.")
     if radius_lip <= spike_start[1]:
         raise ValueError("O raio do lábio deve ser maior que o raio da parede.")
     if spike_start[1] >= domain_height:
@@ -271,24 +320,22 @@ def create_contour(
     lip = np.array([spike_lip_x, radius_lip])
     duct_direction = np.array([np.cos(duct_angle), np.sin(duct_angle)])
     wall_normal = np.array([-np.sin(duct_angle), np.cos(duct_angle)])
+    bottom_direction = upstream_spike_tangent(spike_points)
     lip_outer = lip + duct_wall_thickness * wall_normal
 
-    # O inlet é uma seção transversal do duto. Para que ele seja exatamente
-    # perpendicular às paredes inclinadas, seus dois extremos são calculados
-    # na mesma coordenada axial do duto.
-    inlet_axial_position = (
-        0.5 * (
-            np.dot(spike_start, duct_direction)
-            + np.dot(lip, duct_direction)
-        )
-        - duct_length
+    # A parede superior começa no inlet e termina no lábio. A parede inferior
+    # começa no spike e segue a tangente local do spike para montante.
+    outer_duct_start = lip - duct_length * duct_direction
+    inner_duct_start = intersect_lines(
+        spike_start,
+        bottom_direction,
+        outer_duct_start,
+        -wall_normal,
     )
-    inner_duct_start = spike_start + (
-        inlet_axial_position - np.dot(spike_start, duct_direction)
-    ) * duct_direction
-    outer_duct_start = lip + (
-        inlet_axial_position - np.dot(lip, duct_direction)
-    ) * duct_direction
+    if np.dot(inner_duct_start - spike_start, bottom_direction) <= 0.0:
+        raise ValueError("A parede inferior não se estendeu para montante.")
+    if np.dot(inner_duct_start - outer_duct_start, -wall_normal) <= 0.0:
+        raise ValueError("A seção do inlet ficou fora do duto.")
     # A parede externa é paralela à parede interna superior e permanece
     # deslocada pela espessura do duto. Após essa extensão inclinada, ela
     # encontra o ambient_inlet por um trecho horizontal.
@@ -439,6 +486,16 @@ if MESH_FOLDER.exists():
     shutil.rmtree(MESH_FOLDER)
 MESH_FOLDER.mkdir(parents=True, exist_ok=True)
 
+# Todos os múltiplos geométricos usam o comprimento axial do spike completo,
+# independentemente da geometria selecionada abaixo.
+full_spike_file = SPIKE_POINTS_FOLDER / "spike_full.csv"
+full_spike_points = read_spike_points(full_spike_file)
+reference_spike_length = float(
+    full_spike_points[-1, 0] - SPIKE_LIP_X
+)
+if reference_spike_length <= 0.0:
+    raise ValueError("O comprimento axial do spike completo deve ser positivo.")
+
 for geometry in GEOMETRIES:
     # -------------------------------------------------------------------------
     # 1. Leitura e criação dos pontos do spike
@@ -451,13 +508,14 @@ for geometry in GEOMETRIES:
         SHARP_CORNER_MIN_TURN_ANGLE,
         NEAR_VERTICAL_TOLERANCE,
     )
-    radius_lip, duct_angle = read_inlet_reference(INLET_FILE)
+    radius_lip, duct_angle = read_inlet_reference(INLET_FILE, CASE_FILE)
 
     # -------------------------------------------------------------------------
     # 2. Definição do contorno fechado do domínio fluido
     # -------------------------------------------------------------------------
     contour, lip_point = create_contour(
         spike_points,
+        reference_spike_length,
         radius_lip,
         duct_angle,
         DOMAIN_LENGTH_MULTIPLE,

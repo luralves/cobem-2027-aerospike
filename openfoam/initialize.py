@@ -485,11 +485,11 @@ def expand_para_viewer_constants(template: str) -> str:
     """Substitui variáveis que o leitor do ParaView não expande."""
     replacements = {
         "$TAmbient": "1119.0264861307464",
-        "$TInlet": "1691.58745542",
+        "$TInlet": "1994.5689146",
         "$UAmbient": "(0 0 0)",
-        "$normalUInlet": "-1274.40213514",
+        "$normalUInlet": "-1007.6760643",
         "$pAmbient": "30000",
-        "$pInlet": "127412.06936",
+        "$pInlet": "226804.483724",
         "$gamma": "1.4",
     }
     for variable, value in replacements.items():

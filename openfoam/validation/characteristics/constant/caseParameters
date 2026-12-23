@@ -19,11 +19,11 @@ gamma           1.4;
 As              1.458e-6;
 Ts              110.4;
 
-MachInlet       1.54580353562;
-TInlet          1691.58745542;
-pInlet          127412.06936;
-UInlet          1274.40213514;
-normalUInlet    -1274.40213514;
+MachInlet       1.12561909896;
+TInlet          1994.5689146;
+pInlet          226804.483724;
+UInlet          1007.6760643;
+normalUInlet    -1007.6760643;
 
 solidPatches    (spike duct_bottom duct_top duct_wall_thickness outer_lip ambient_extension);
 // Metadata for interpreting sector integrals; must match the actual mesh.
